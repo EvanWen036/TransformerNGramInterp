@@ -62,8 +62,8 @@ def contexts_for(x: np.ndarray, n: int, first: int) -> np.ndarray:
 
 def show(tok, ids) -> str:
     """Readable, markdown-table-safe rendering of a token sequence."""
-    s = tok.decode(list(ids)).replace("\n", "\\n").replace("|", "\\|")
-    return "`" + s.replace(EOS, "⟨eos⟩") + "`"
+    s = tok.decode(list(ids)).replace("\n", "\\n").replace("|", "\\|").replace(EOS, "⟨eos⟩")
+    return f"`` {s} ``" if "`" in s else f"`{s}`"
 
 
 def setup_axes(ax, title, xlabel, ylabel):
@@ -80,9 +80,22 @@ def setup_axes(ax, title, xlabel, ylabel):
 
 
 def label_line_end(ax, x, y, text, color):
-    ax.annotate(text, (x, y), xytext=(6, 0), textcoords="offset points", va="center",
-                fontsize=9, color=TEXT, path_effects=None)
+    """Mark a line's end; the text is placed later by draw_end_labels (which avoids collisions)."""
     ax.plot([x], [y], "o", ms=4, color=color)
+    if not hasattr(ax, "_end_labels"):
+        ax._end_labels = []
+    ax._end_labels.append((x, y, text))
+
+
+def draw_end_labels(ax, min_gap_frac=0.035):
+    items = sorted(getattr(ax, "_end_labels", []), key=lambda t: t[1])
+    lo, hi = ax.get_ylim()
+    gap = min_gap_frac * (hi - lo)
+    placed = []
+    for x, y, text in items:
+        ty = max(y, placed[-1] + gap) if placed else y
+        placed.append(ty)
+        ax.text(x * 1.15, ty, text, va="center", fontsize=9, color=TEXT, clip_on=False)  # log x: 1.15 = nudge right
 
 
 # ----------------------------------------------------------------------------- main pass
@@ -197,6 +210,7 @@ def plot_training_curve(curve, out: Path):
         ax.set_xscale("log")
         ax.set_xlim(right=x[-1] * 3)
         ax.legend(frameon=False, fontsize=9, labelcolor=TEXT)
+        draw_end_labels(ax)
     fig.tight_layout()
     fig.savefig(out, dpi=150, facecolor="white")
     plt.close(fig)
@@ -245,7 +259,7 @@ def plot_best_order(pos, orders, out: Path):
     return dict(zip(map(str, orders), frac.tolist()))
 
 
-def top_contexts(pos, lms, tok, orders, min_occ: int, k: int) -> str:
+def top_contexts(pos, lms, tok, orders, min_occ: int, k: int, min_entropy: float = 1.0) -> str:
     """Contexts (n-1 tokens) ranked by mean KL(transformer || n-gram) over their val occurrences."""
     V = next(iter(lms.values())).V
     lines = [
@@ -254,7 +268,8 @@ def top_contexts(pos, lms, tok, orders, min_occ: int, k: int) -> str:
         "KL(transformer ‖ n-gram) over every val occurrence of that context, so a low score means that, "
         f"whatever longer context the transformer saw, it predicted close to the n-gram table. Only contexts "
         f"with ≥ {min_occ} occurrences are ranked. *Transformer top-3* averages the transformer's top-5 "
-        "probabilities across occurrences.\n",
+        "probabilities across occurrences. *n-gram entropy* (nats) shows how spread out the n-gram's "
+        "prediction is: near 0 means a near-certain next token.\n",
     ]
     for n in orders:
         if n == 1:
@@ -273,22 +288,36 @@ def top_contexts(pos, lms, tok, orders, min_occ: int, k: int) -> str:
             top = np.argsort(-acc)[:3]
             return ", ".join(f"{show(tok, [t])} {acc[t]:.2f}" for t in top)
 
-        def ng_top(ctx_tokens):
-            p = lms[n].next_token_dist(np.array([ctx_tokens]))[0]
+        def ctx_tokens(i):
+            return [int((uk[i] // V ** (n - 2 - j)) % V) for j in range(n - 1)]
+
+        def ng_top(ctx):
+            p = lms[n].next_token_dist(np.array([ctx]))[0]
             top = np.argsort(-p)[:3]
             return ", ".join(f"{show(tok, [t])} {p[t]:.2f}" for t in top)
 
+        # n-gram entropy per ranked context: low-KL contexts are mostly near-deterministic
+        # (e.g. " couldn" -> "'t"), so also rank among contexts with a genuinely spread-out distribution
+        P_ok = lms[n].next_token_dist(np.array([ctx_tokens(i) for i in order]))
+        ent = -(P_ok * np.log(np.maximum(P_ok, 1e-300))).sum(1)
+        uncertain = order[ent >= min_entropy]
+        ent_of = dict(zip(order.tolist(), ent.tolist()))
+
         def table(idxs, title):
-            out = [f"### {title}\n", "| context | val occurrences | mean KL | n-gram top-3 | transformer top-3 |",
-                   "|---|---:|---:|---|---|"]
+            out = [f"### {title}\n",
+                   "| context | val occurrences | mean KL | n-gram entropy | n-gram top-3 | transformer top-3 |",
+                   "|---|---:|---:|---:|---|---|"]
             for i in idxs:
-                ctx = [int((uk[i] // V ** (n - 2 - j)) % V) for j in range(n - 1)]
-                out.append(f"| {show(tok, ctx)} | {occ[i]} | {mean_kl[i]:.3f} | {ng_top(ctx)} | {avg_tf_top(i)} |")
+                ctx = ctx_tokens(i)
+                out.append(f"| {show(tok, ctx)} | {occ[i]} | {mean_kl[i]:.3f} | {ent_of[i]:.2f} "
+                           f"| {ng_top(ctx)} | {avg_tf_top(i)} |")
             return "\n".join(out) + "\n"
 
         lines.append(f"\n## {n}-grams ({len(ok):,} contexts with ≥ {min_occ} occurrences)\n")
-        lines.append(table(order[:k], f"Most n-gram-like (lowest KL)"))
-        lines.append(table(order[::-1][:k], f"Least n-gram-like (highest KL)"))
+        lines.append(table(order[:k], "Most n-gram-like (lowest KL)"))
+        lines.append(table(uncertain[:k], f"Most n-gram-like among uncertain contexts "
+                                          f"(n-gram entropy ≥ {min_entropy:g} nats; {len(uncertain)} contexts)"))
+        lines.append(table(order[::-1][:k], "Least n-gram-like (highest KL)"))
     return "\n".join(lines)
 
 
