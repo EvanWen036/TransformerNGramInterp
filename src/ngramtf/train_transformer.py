@@ -66,7 +66,8 @@ def main():
     p.add_argument("--eval_every", type=int, default=500)
     p.add_argument("--eval_batches", type=int, default=20)
     p.add_argument("--log_every", type=int, default=50)
-    p.add_argument("--save_every", type=int, default=2000, help="also keep intermediate checkpoints")
+    p.add_argument("--save_steps", type=str, default="log",
+                   help="'log' (dense early, every 2000 later) or comma-separated steps for step_<N>.pt checkpoints")
     p.add_argument("--device", default="auto")
     args = p.parse_args()
 
@@ -91,11 +92,19 @@ def main():
     opt = torch.optim.AdamW([{"params": decay, "weight_decay": args.weight_decay},
                              {"params": no_decay, "weight_decay": 0.0}], lr=args.lr, betas=(0.9, 0.95))
 
+    if args.save_steps == "log":
+        save_steps = {0, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, *range(3000, args.max_steps, 2000)}
+    else:
+        save_steps = {int(s) for s in args.save_steps.split(",") if s}
+    save_steps = {s for s in save_steps if s < args.max_steps}  # the last step is saved as final.pt
+
     rng = np.random.default_rng(args.seed)
     best_val = float("inf")
     t0 = time.time()
     model.train()
     for step in range(args.max_steps + 1):
+        if step in save_steps:
+            save_checkpoint(out_dir / f"step_{step}.pt", model, cfg, step=step)
         if step % args.eval_every == 0 or step == args.max_steps:
             val_loss = evaluate(model, val, args.batch_size, cfg.n_ctx, args.eval_batches, device)
             print(f"[eval] step {step} | val loss {val_loss:.4f} | ppl {math.exp(val_loss):.2f}")
@@ -105,8 +114,6 @@ def main():
             if val_loss < best_val:
                 best_val = val_loss
                 save_checkpoint(out_dir / "best.pt", model, cfg, step=step, val_loss=val_loss)
-            if step and step % args.save_every == 0:
-                save_checkpoint(out_dir / f"step_{step}.pt", model, cfg, step=step, val_loss=val_loss)
         if step == args.max_steps:
             break
 
@@ -124,7 +131,7 @@ def main():
             print(f"step {step:6d} | loss {loss.item():.4f} | lr {lr_at(step, args):.2e} | {tok_s:,.0f} tok/s")
             log_f.write(json.dumps({"step": step, "train_loss": loss.item()}) + "\n")
 
-    save_checkpoint(out_dir / "final.pt", model, cfg, step=args.max_steps)
+    save_checkpoint(out_dir / "final.pt", model, cfg, step=args.max_steps, val_loss=val_loss)
     print(f"done in {(time.time() - t0) / 60:.1f} min | best val loss {best_val:.4f} -> {out_dir}")
 
 

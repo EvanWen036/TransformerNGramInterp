@@ -106,6 +106,14 @@ class NGramCounts:
         i = np.searchsorted(keys, key)
         return int(self.counts[k - 1][i]) if i < len(keys) and keys[i] == key else 0
 
+    def count_keys(self, keys: np.ndarray, k: int) -> np.ndarray:
+        """Vectorised raw counts for an array of k-gram keys (0 where unseen)."""
+        table = self.keys[k - 1]
+        if len(table) == 0:
+            return np.zeros(len(keys), np.int64)
+        idx = np.minimum(np.searchsorted(table, keys), len(table) - 1)
+        return np.where(table[idx] == keys, self.counts[k - 1][idx], 0)
+
     def continuations(self, context: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
         """(next_tokens, counts) observed after `context` in training data (unsmoothed)."""
         k = len(context) + 1
@@ -235,6 +243,26 @@ class KneserNeyLM:
             pos = np.repeat(starts, lens) + offsets
             P[rep_rows, lvl.keys[pos] % V] += np.maximum(lvl.vals[pos] - lvl.D, 0) / safe[rep_rows]
         return P
+
+    def sample(self, prefix: Sequence[int], max_new_tokens: int = 150, top_k: int | None = 50,
+               temperature: float = 1.0, stop_token: int | None = None,
+               rng: np.random.Generator | None = None) -> list[int]:
+        """Autoregressively sample from the n-gram model. `prefix` should start with BOS."""
+        rng = rng or np.random.default_rng()
+        out = list(prefix)
+        assert len(out) >= self.order - 1, "prefix shorter than the n-gram context"
+        for _ in range(max_new_tokens):
+            ctx = np.array(out[len(out) - (self.order - 1):] if self.order > 1 else [], dtype=np.int64)
+            p = self.next_token_dist(ctx[None])[0]
+            if temperature != 1.0:
+                p = p ** (1.0 / temperature)
+            if top_k:
+                p[p < np.partition(p, -top_k)[-top_k]] = 0.0
+            nxt = int(rng.choice(self.V, p=p / p.sum()))
+            if nxt == stop_token:
+                break
+            out.append(nxt)
+        return out
 
     def sequence_log_probs(self, tokens: np.ndarray, batch_size: int = 1_000_000) -> np.ndarray:
         """log p(t_i | t_{i-n+1..i-1}) for every i >= order-1 in a token stream."""

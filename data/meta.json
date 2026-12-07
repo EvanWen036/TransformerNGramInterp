@@ -1,0 +1,13 @@
+{
+  "dataset": "roneneldan/TinyStories",
+  "vocab_size": 4096,
+  "eos_id": 0,
+  "train": {
+    "tokens": 485893082,
+    "stories": 2119489
+  },
+  "val": {
+    "tokens": 4884029,
+    "stories": 21990
+  }
+}

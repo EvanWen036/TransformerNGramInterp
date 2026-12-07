@@ -5,7 +5,10 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 
-# large generated artifacts
-data/
-checkpoints/
-results/
+# large generated artifacts (regenerate with `python -m ngramtf.data` / `train_ngram`)
+# the tokenizer + meta ARE committed so everyone gets identical token ids
+data/*
+!data/tokenizer/
+!data/meta.json
+# best.pt is ~identical to final.pt with a cosine schedule; skip the duplicate
+checkpoints/**/best.pt

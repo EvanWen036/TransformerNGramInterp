@@ -23,7 +23,7 @@ from typing import Iterable, Iterator
 import numpy as np
 from tqdm import tqdm
 
-from .common import DATA_DIR, EOS, TOKENIZER_DIR
+from .common import DATA_DIR, EOS, TOKENIZER_DIR, load_tokenizer
 
 DATASET = "roneneldan/TinyStories"
 
@@ -91,13 +91,20 @@ def main():
     p.add_argument("--max_stories", type=int, default=None, help="limit train stories (dev runs)")
     p.add_argument("--max_val_stories", type=int, default=None)
     p.add_argument("--tokenizer_stories", type=int, default=200_000, help="train stories used to fit BPE")
+    p.add_argument("--retrain_tokenizer", action="store_true",
+                   help="fit a new BPE even if data/tokenizer/ exists (changes all token ids!)")
     args = p.parse_args()
     assert args.vocab_size <= 2**16, "tokens are stored as uint16"
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    n_tok_stories = min(args.tokenizer_stories, args.max_stories or args.tokenizer_stories)
-    print(f"Training BPE tokenizer (vocab={args.vocab_size}) on {n_tok_stories} stories...")
-    tok = train_tokenizer(iter_stories("train", n_tok_stories), args.vocab_size)
+    if (TOKENIZER_DIR / "tokenizer.json").exists() and not args.retrain_tokenizer:
+        # reuse the committed tokenizer so everyone's token ids (and checkpoints) agree
+        print(f"Reusing existing tokenizer at {TOKENIZER_DIR}")
+        tok = load_tokenizer()
+    else:
+        n_tok_stories = min(args.tokenizer_stories, args.max_stories or args.tokenizer_stories)
+        print(f"Training BPE tokenizer (vocab={args.vocab_size}) on {n_tok_stories} stories...")
+        tok = train_tokenizer(iter_stories("train", n_tok_stories), args.vocab_size)
 
     stats = {
         "dataset": DATASET,
