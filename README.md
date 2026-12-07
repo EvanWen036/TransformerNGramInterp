@@ -131,11 +131,108 @@ tests/test_ngram.py
 - **Data quirk.** TinyStories contains mojibake (garbled text from a broken character
   encoding), e.g. `â€™` for `’`. That's why tokens like `â` and `€` show up in the results.
 
-## Next steps / ideas
+## Phase 2: planned experiments
 
-- Phase 2: attribute n-gram-like predictions to specific heads and neurons, e.g. with direct
-  logit attribution, or by ablating MLP neurons and measuring the change in KL to the
-  n-gram distribution. The uncertain-but-matching contexts in `top_contexts.md` are good
-  places to start.
-- Check whether the direct path (`W_E → W_U`) alone implements the bigram table.
-- Train an attention-only model and compare its n-gram agreement with the MLP model's.
+The model has 2 layers with 8 attention heads and 1024 MLP neurons each: 16 heads and
+2048 neurons in total. Each experiment pairs a **correlational** study (what lines up
+with n-gram behavior?) with a **causal** study (what changes when we intervene?). They
+share one yardstick: **KL(transformer ‖ k-gram)** on the val positions from
+`analyze.py`, before vs. after an intervention.
+
+**Ablation convention:** use mean ablation (replace an activation with its mean over the
+val set), not zero ablation. Zeroing pushes activations off-distribution and overstates
+effects. Report every intervention next to a control: the same number of randomly chosen
+heads or neurons.
+
+### Experiment 1: Where does the bigram table live? (the direct path)
+
+- **Question:** does the path that skips both blocks (`W_E → W_U`, through the final
+  LayerNorm) implement the bigram model on its own?
+- **Correlational:**
+  - Compute the direct-path logit table: embed each token, apply the final LN, then
+    unembed. That gives a 4096 × 4096 matrix.
+  - For each context token, compute the Spearman correlation between that row and
+    the KN bigram log-probs. Also report KL(softmax(row) ‖ bigram).
+  - Repeat on every checkpoint in `checkpoints/l2_d256/step_*.pt` to see when the direct
+    path becomes bigram-like. Compare that with the step-500 bigram peak in `training_curve.png`.
+- **Causal:**
+  - Mean-ablate all attention and MLP outputs (`blocks.*.hook_attn_out`,
+    `blocks.*.hook_mlp_out`), so only the direct path is left.
+  - Does KL to the bigram fall close to 0, and KL to the 3- and 4-gram rise?
+  - Then add back one component at a time (each attention layer, each MLP) to see which
+    ones move the model off the bigram and toward higher orders.
+- **Goal:** test whether bigram statistics sit almost entirely in the embedding and
+  unembedding matrices, and get a baseline for what the blocks add.
+
+### Experiment 2: Previous-token heads build the n-gram context
+
+- **Question:** a 3- or 4-gram needs the last 2–3 tokens at the current position. Which
+  heads move them there, and does removing those heads turn the model into a bigram?
+- **Correlational:**
+  - For each of the 16 heads, use `blocks.{l}.attn.hook_pattern` to measure average
+    attention to offsets −1, −2 and −3: a "previous-token score" for each offset.
+  - Correlate each head's scores with how much its output lowers KL to the 3- and 4-gram,
+    using direct logit attribution of that head toward the n-gram's top tokens.
+- **Causal:**
+  - Mean-ablate the top previous-token heads.
+  - Prediction: KL to the 3- and 4-gram rises while KL to the bigram falls, i.e. the
+    model loses its n-gram order.
+  - Activation patching: run "… was so **happy**" and "… is so **happy**", swap one
+    head's output between the runs, and check whether the next-token distribution moves
+    toward the other context's n-gram distribution.
+- **Goal:** identify the circuit that gives the transformer more than one token of
+  context, and show it is necessary for its 3- and 4-gram behavior.
+
+### Experiment 3: Neurons for specific n-grams
+
+- **Question:** are there MLP neurons that fire for particular 3- or 4-gram contexts and
+  push up the n-gram's predicted continuation?
+- **Correlational (discovery):**
+  - Record all 2048 neuron activations (`blocks.{l}.mlp.hook_post`) on val.
+  - For each neuron and each frequent context in `top_contexts.md` (start with the
+    "uncertain but matching" ones, e.g. ` was so happy`, ` She loved to`, ` there was a`),
+    compute AUROC: does the neuron separate positions where that context appears from
+    positions where it doesn't?
+  - Keep neurons with high AUROC whose output weights (`W_out @ W_U`) also favor
+    that context's top n-gram continuations. Activation alone isn't enough; the neuron
+    should also write the n-gram's answer.
+- **Causal:**
+  - **Necessity:** mean-ablate the candidate neurons for a context. KL to the
+    n-gram should rise sharply at that context and barely change at control contexts.
+  - **Sufficiency (steering):** add the neuron's typical activation at an unrelated
+    position. The model's next-token distribution should shift toward the n-gram's
+    continuation for the neuron's context.
+  - **Dose-response:** scale the neuron's activation from 0× to 2× and plot KL to the
+    n-gram. A smooth, monotonic curve is stronger evidence than a single ablation.
+- **Goal:** answer the project's second question directly with a list of neurons, the
+  n-gram each one encodes, and evidence that each is both necessary and sufficient.
+
+### Experiment 4: Where the transformer departs from n-grams (in-context copying)
+
+- **Question:** the least n-gram-like positions (` the`, ` took the`, `. The`) are the
+  ones where the story's earlier text decides the next word. Is that in-context copying,
+  done by induction heads, and is it the main thing the transformer does that n-grams can't?
+- **Correlational:**
+  - For each val position, record whether the true next token already appeared earlier in
+    the 256-token window, and the gap Δ = (4-gram CE − transformer CE).
+  - Correlate Δ and KL(transformer ‖ 4-gram) with "token seen earlier in context".
+  - Score heads for induction behavior on repeated random-token sequences (the
+    standard TransformerLens induction test).
+- **Causal:**
+  - Mean-ablate the induction heads.
+  - Prediction: at positions where the next token appeared earlier, the transformer's
+    CE gets worse and its KL to the 4-gram falls, i.e. it becomes more n-gram-like.
+  - At other positions, little should change.
+  - Control: ablate an equal number of non-induction heads.
+- **Goal:** measure how much of the gap between the transformer and the n-grams is
+  in-context copying. This complements Experiments 2–3, which cover where the
+  transformer behaves like an n-gram.
+
+### Suggested split and shared tooling
+
+- One person per experiment. Experiments 1 and 2 are the quickest to start; Experiment 3
+  benefits from Experiment 2's head list.
+- Write one shared helper first, e.g. `kl_to_ngram(model, hooks, orders)` in `analyze.py`.
+  It should run the model with TransformerLens hooks on the standard val windows and
+  return per-position KL to each n-gram order. Every causal result above is then just
+  this function called with different hooks.
