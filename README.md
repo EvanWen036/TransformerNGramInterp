@@ -116,6 +116,7 @@ src/ngramtf/
                         ablation hooks (layer or single head), kl_to_ngram, bootstrap CIs
   exp1_direct_path.py   Experiment 1 (direct path vs. bigram)
   exp2_prev_token_heads.py  Experiment 2 (heads that build the n-gram context)
+  exp4_in_context_copying.py  Experiment 4 (in-context copying / induction)
 tests/test_ngram.py
 ```
 
@@ -243,6 +244,17 @@ heads are blurry, and they work through MLP 0.**
   n-gram each one encodes, and evidence that each is both necessary and sufficient.
 
 ### Experiment 4: Where the transformer departs from n-grams (in-context copying)
+
+**Status: done.** `uv run python -m ngramtf.exp4_in_context_copying` (~25 min the first time, mostly the
+n-gram cache; it reuses exp2's cache if that exists). Design: [`results/l2_d256/exp4/DESIGN.md`](results/l2_d256/exp4/DESIGN.md),
+numbers: [`results/l2_d256/exp4/REPORT.md`](results/l2_d256/exp4/REPORT.md). Short answer: **yes, mostly.** Positions
+whose target is already in the window are 52% of positions but carry 78% of the transformer's advantage over
+the 4-gram (adjusted for frequency and position: +0.82 nats more advantage at `A B … A → B` positions than at
+novel ones). There are **no classic induction heads** (the synthetic repeated-token test is flat). Instead,
+one layer-1 head, **L1H3**, does soft copying on natural text. Mean-ablating it with L1H1 and L1H4 removes 60% of that
+induction-specific advantage and makes the model more 4-gram-like there, beyond all layer-matched controls.
+KL to the 4-gram is *not* higher at seen positions: the model departs from the 4-gram everywhere, but only
+the in-context departures pay off.
 
 - **Question:** the least n-gram-like positions (` the`, ` took the`, `. The`) are the
   ones where the story's earlier text decides the next word. Is that in-context copying,
