@@ -112,6 +112,8 @@ src/ngramtf/
   train_transformer.py  training loop (AdamW, warmup + cosine, log-spaced checkpoints)
   analyze.py            KL over training, distribution comparisons, generations, top contexts
   compare.py            lighter single-checkpoint comparison
+  interp.py             phase 2 helpers: val windows, mean ablation hooks, kl_to_ngram
+  exp1_direct_path.py   Experiment 1 (direct path vs. bigram)
 tests/test_ngram.py
 ```
 
@@ -145,6 +147,12 @@ effects. Report every intervention next to a control: the same number of randoml
 heads or neurons.
 
 ### Experiment 1: Where does the bigram table live? (the direct path)
+
+**Status: done.** `uv run python -m ngramtf.exp1_direct_path` (~30 s) →
+[`results/l2_d256/exp1/REPORT.md`](results/l2_d256/exp1/REPORT.md). Short answer: **no**, the
+direct path alone is far from the bigram (KL ≈ 5.9 nats, CE worse than uniform). The bigram lives in
+the direct path **plus MLP 0**: with everything else ablated, KL to the bigram is 1.49, lower than
+the full model's 1.71. Attention 0 and MLP 1 are what pull the model from bigram toward the 3-/4-gram.
 
 - **Question:** does the path that skips both blocks (`W_E → W_U`, through the final
   LayerNorm) implement the bigram model on its own?
