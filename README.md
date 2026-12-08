@@ -112,8 +112,10 @@ src/ngramtf/
   train_transformer.py  training loop (AdamW, warmup + cosine, log-spaced checkpoints)
   analyze.py            KL over training, distribution comparisons, generations, top contexts
   compare.py            lighter single-checkpoint comparison
-  interp.py             phase 2 helpers: val windows, mean ablation hooks, kl_to_ngram
+  interp.py             phase 2 helpers: val windows, n-gram tables (disk-cached), mean/resample
+                        ablation hooks (layer or single head), kl_to_ngram, bootstrap CIs
   exp1_direct_path.py   Experiment 1 (direct path vs. bigram)
+  exp2_prev_token_heads.py  Experiment 2 (heads that build the n-gram context)
 tests/test_ngram.py
 ```
 
@@ -173,6 +175,31 @@ the full model's 1.71. Attention 0 and MLP 1 are what pull the model from bigram
   unembedding matrices, and get a baseline for what the blocks add.
 
 ### Experiment 2: Previous-token heads build the n-gram context
+
+**Status: done.** `uv run python -m ngramtf.exp2_prev_token_heads` (~70 min on a laptop CPU, the
+first run also caches the n-gram tables in `data/interp_cache/`; `--stages` reruns single stages) →
+[`results/l2_d256/exp2/REPORT.md`](results/l2_d256/exp2/REPORT.md). Short answer: **yes, but the
+heads are blurry, and they work through MLP 0.**
+
+- **One main head, L0H6, plus three weaker ones (L0H0, L0H5, L0H3), all in layer 0.** Mean-ablating
+  L0H6 alone: KL to 2-gram −0.19, 3-gram +0.35, 4-gram +0.53 (CIs exclude 0), the predicted
+  "fall back to a lower order" pattern; the effect is ~9× larger where the 3-gram and 2-gram
+  disagree. Top-k heads by attention beat all 25 random k-head groups for k = 1..4; resample
+  ablation gives the same picture.
+- **No sharp previous-token head.** L0H6 puts 37% of its attention on −1 (argmax there 69% of the
+  time) but spreads the rest over 0/−2/−3; the others are similar but weaker. Attention sinks are
+  negligible (≤5%).
+- **Route: layer-0 attention at the current position, then MLP 0.** Patching on 256 mined minimal
+  pairs: after layer 0, position t already holds 89% (t−1 swap) / 75% (t−2 swap) of the difference.
+  L0H6 alone carries 49% of the t−1 information. Path patching: these heads' effect goes
+  almost entirely **into MLP 0** (0.47 of 0.49 for L0H6), none directly to the logits or via
+  layer-1 attention. Composition scores are at chance level; the t−2 information is spread over
+  several heads.
+- **Layer 1 is not part of it:** ablating any L1 head makes the model *more* n-gram-like.
+- **Over training:** fixed-offset attention appears between steps 300 and 1000 (before the 3-gram
+  KL minimum at ~2000), and L0H6's ablation effect on the 4-gram keeps growing up to step 5000.
+  Early on (step 100–300), ablating all of layer-0 attention also hurts the bigram fit; after step 500
+  it helps it.
 
 - **Question:** a 3- or 4-gram needs the last 2–3 tokens at the current position. Which
   heads move them there, and does removing those heads turn the model into a bigram?

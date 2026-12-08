@@ -526,15 +526,15 @@ def plot_ckpt(rows, ctx_heads, out):
     R = np.array([r["renorm"] for r in rows])  # [C, L, H, 4]
     colors = list(ORDER_COLORS.values()) + [TEXT2, "#7a5af8", "#0f766e"]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.2))
-    ci = 0
-    for l, h in HEADS:
-        for d, ls in ((1, "-"), (2, "--"), (3, ":")):
-            if R[:, l, h, d].max() > 0.4:
-                ax1.plot(steps, R[:, l, h, d], ls, color=colors[ci % len(colors)], lw=2, label=f"{hn(l, h)} → −{d}")
-                ci += 1
-    setup_axes(ax1, "Fixed-offset attention over training", "training step", "share of non-sink attention")
+    for i, k in enumerate(ctx_heads):
+        l, h = parse_hn(k)
+        for d, ls in ((1, "-"), (2, "--")):
+            ax1.plot(steps, R[:, l, h, d], ls, color=colors[i % len(colors)], lw=2 if d == 1 else 1.2,
+                     label=f"{k} → −{d}")
+    setup_axes(ax1, "Context heads' attention to offsets −1 / −2", "training step", "share of non-sink attention")
     ax1.set_xscale("symlog", linthresh=50)
-    ax1.set_ylim(0, 1.02)
+    ax1.set_xlim(0, steps[-1] * 1.05)
+    ax1.set_ylim(0, max(0.5, R[..., 1:3].max() * 1.1))
     ax1.legend(frameon=False, fontsize=8)
     for i, k in enumerate(list(ctx_heads) + ["all L0 heads"]):
         c = TEXT if k == "all L0 heads" else colors[i % len(colors)]
@@ -543,6 +543,7 @@ def plot_ckpt(rows, ctx_heads, out):
     ax2.axhline(0, color=TEXT2, lw=0.8)
     setup_axes(ax2, "Effect of mean-ablating the heads, per checkpoint", "training step", "Δ KL (nats)")
     ax2.set_xscale("symlog", linthresh=50)
+    ax2.set_xlim(0, steps[-1] * 1.05)
     ax2.legend(frameon=False, fontsize=7.5)
     fig.tight_layout()
     fig.savefig(out, dpi=150)
