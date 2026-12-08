@@ -116,6 +116,7 @@ src/ngramtf/
                         ablation hooks (layer or single head), kl_to_ngram, bootstrap CIs
   exp1_direct_path.py   Experiment 1 (direct path vs. bigram)
   exp2_prev_token_heads.py  Experiment 2 (heads that build the n-gram context)
+  exp3_ngram_neurons.py Experiment 3 (MLP neurons for specific n-grams)
   exp4_in_context_copying.py  Experiment 4 (in-context copying / induction)
 tests/test_ngram.py
 ```
@@ -220,6 +221,40 @@ heads are blurry, and they work through MLP 0.**
   context, and show it is necessary for its 3- and 4-gram behavior.
 
 ### Experiment 3: Neurons for specific n-grams
+
+**Status: done.** `uv run python -m ngramtf.exp3_ngram_neurons` (~30 min on a laptop CPU plus a one-time
+n-gram scoring step; resumes if interrupted) →
+[`results/l2_d256/exp3/REPORT.md`](results/l2_d256/exp3/REPORT.md). Short answer: **there are clean,
+interpretable n-gram neurons, but no single one does the job: each n-gram is carried by tens to hundreds
+of neurons in both MLPs.**
+
+- **Setup.** 16 contexts picked automatically where the extra token changes the KN prediction most
+  (8 trigram, e.g. ` heard a` → ` loud`; 8 4-gram, e.g. ` moral of the` → ` story`). Each is compared with
+  *hard negatives*: the same suffix after a different token (` a` not after ` heard`), so a neuron that only
+  tracks the last token can't score. The model's context-specific "gap" is 3–11 nats for every context.
+  Neurons are ranked by attribution patching, then tested by intervention against random neurons
+  from the same layers.
+- **Selective neurons exist.** Every context has neurons with AUROC ≈ 1.0 against hard negatives (18–272 of
+  them with AUROC > 0.9), often with readable max-activating text and output weights that favour the
+  n-gram's continuation: e.g. N1.470 fires on `heard [a]` and promotes ` knock`/` bark`/` noise`; N1.697 on
+  `moral of [the]`; N1.715 on `Tom [and]`/`Ben [and]`.
+- **…but the computation is distributed.** One neuron removes ≤ 9% of a context's gap (mean 4%); the top 10
+  remove 20% and the top 30 42% on average. Random neurons: 0%. Sufficiency is weaker still: adding the top-10
+  neurons' context shift at hard negatives induces 9% of the gap (22% for the top 30). Dose-response is smooth
+  and monotonic in both directions.
+- **Specific.** The same top-10 ablation changes the output 3.5–20× more at the context than at random text
+  (usually ~10×). Steering random positions with it raises the context's continuation 1.5–20× (from a tiny base).
+- **Both MLPs.** Of the top-30 attribution, MLP 0 holds 28–70% (more for the 4-gram contexts
+  ` moral of the`, ` asked, "`), MLP 1 the rest.
+- **Built on Experiment 2's heads.** With all layer-0 attention heads mean-ablated, the top neurons' context
+  selectivity drops to ~0 (0–19% left) for every context; L0H6 alone accounts for a varying part of it
+  (8–85%). So the circuit is: layer-0 heads move the earlier tokens to position t → MLP neurons read the
+  combination.
+- **Reuse is semantic.** Some neurons serve several related contexts: N0.315 for names at sentence edges
+  (`Tom and`, ` Timmy.`, ` Lily. She`, ` on, Lily`); N0.239 / N1.976 / N1.978 for ` It was so` and ` it was very`.
+- **Over training.** Context-specific behaviour switches on between steps 300 and 750 (gap 0.6 → 4.5 nats);
+  the best neuron's selectivity jumps from AUROC 0.75 to 0.96 at step 500, the same window in which
+  Experiment 2's context heads form.
 
 - **Question:** are there MLP neurons that fire for particular 3- or 4-gram contexts and
   push up the n-gram's predicted continuation?

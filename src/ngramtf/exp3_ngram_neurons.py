@@ -53,10 +53,11 @@ N_CAND = 400        # most frequent candidate contexts per length scored with th
 N_PER_K = 8         # contexts kept per length (2-token -> 3-gram, 3-token -> 4-gram)
 MIN_KL = 0.5        # min KL(n-gram(context) || n-gram(suffix)) for a context to be kept
 N_SET = 256         # positions per set (pos, hard negatives)
-N_RAND = 512        # random val positions (specificity, steering, max-activating examples)
+N_SET_CKPT = 128    # positions per set in the checkpoint sweep
+N_RAND = 512       # random val positions (specificity, steering, max-activating examples)
 KS = (1, 3, 10, 30)
 ALPHAS = (0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0)
-N_CTRL = 20         # random neuron sets per k
+N_CTRL = 5          # random neuron sets per k (their effects are ~0, so a few draws suffice)
 D_MLP = 1024
 POST = ("blocks.0.mlp.hook_post", "blocks.1.mlp.hook_post")
 BLUE, ORANGE, GREY = "#257de0", "#f47230", "#b5b5b5"
@@ -149,6 +150,13 @@ def build_sets(val, ctx, rng):
 # ----------------------------------------------------------------------------- model helpers
 
 
+def last_logits(model, x, hooks=()):
+    """Logits at the last position only: run the blocks (with hooks), then final LN + unembed on one
+    position instead of all 64 (the unembed is most of the cost in this small model)."""
+    resid = model.run_with_hooks(x, fwd_hooks=list(hooks), stop_at_layer=model.cfg.n_layers)
+    return model.unembed(model.ln_final(resid[:, -1:]))[:, 0]
+
+
 @torch.no_grad()
 def forward_last(model, X, hooks_fn=None, acts=False, batch=128):
     """Log-probs at the last position [N, V] and (optionally) all 2048 neuron activations there [N, 2048]."""
@@ -159,8 +167,7 @@ def forward_last(model, X, hooks_fn=None, acts=False, batch=128):
         hk = list(hooks_fn(i, i + len(x))) if hooks_fn else []
         if acts:  # registered after any edit on the same hook point, so they record the edited values
             hk += [(POST[l], lambda a, hook, l=l: store.__setitem__(l, a[:, -1].clone())) for l in (0, 1)]
-        logits = model.run_with_hooks(x, fwd_hooks=hk) if hk else model(x)
-        lps.append(torch.log_softmax(logits[:, -1].float(), -1))
+        lps.append(torch.log_softmax(last_logits(model, x, hk).float(), -1))
         if acts:
             A.append(torch.cat([store[0], store[1]], -1))
     return torch.cat(lps), (torch.cat(A) if acts else None)
@@ -221,8 +228,8 @@ def attribution(model, X, d, base, batch=64):
                 a.retain_grad()
                 store[1] = a
                 return a
-            logits = model.run_with_hooks(torch.from_numpy(X[i : i + batch]), fwd_hooks=[(POST[0], h0), (POST[1], h1)])
-            m_of(torch.log_softmax(logits[:, -1].float(), -1), d).sum().backward()
+            logits = last_logits(model, torch.from_numpy(X[i : i + batch]), [(POST[0], h0), (POST[1], h1)])
+            m_of(torch.log_softmax(logits.float(), -1), d).sum().backward()
             for l in (0, 1):
                 a, g = store[l][:, -1].detach(), store[l].grad[:, -1]
                 tot[l * D_MLP : (l + 1) * D_MLP] += ((a - base[l * D_MLP : (l + 1) * D_MLP]) * g).sum(0).double()
@@ -336,7 +343,7 @@ def max_activating(model, rand, neurons, tok, n_top=5):
     for i in range(0, len(X), 128):
         store = {}
         hk = [(POST[l], lambda a, hook, l=l: store.__setitem__(l, a.clone())) for l in (0, 1)]
-        model.run_with_hooks(torch.from_numpy(X[i : i + 128]), fwd_hooks=hk)
+        model.run_with_hooks(torch.from_numpy(X[i : i + 128]), fwd_hooks=hk, stop_at_layer=model.cfg.n_layers)
         for l in (0, 1):
             acts[l].append(store[l])
     acts = {l: torch.cat(v) for l, v in acts.items()}
@@ -357,21 +364,25 @@ def max_activating(model, rand, neurons, tok, n_top=5):
 # ----------------------------------------------------------------------------- checkpoints
 
 
-def stage_ckpt(contexts, sets):
-    rows = []
+def stage_ckpt(contexts, sets, rows, save):
+    """Appends one row per checkpoint to `rows` (skipping steps already there) and saves after each."""
+    done = {r["step"] for r in rows}
     for step, path in list_checkpoints(RUN_DIR):
+        if step in done:
+            continue
         m = freeze(load_model(path))
         gaps, removed, max_au = [], [], []
         for c, S in zip(contexts, sets):
+            S = {k: v[:N_SET_CKPT] for k, v in S.items()}
             C = core(m, c, S)
             lp, _ = forward_last(m, S["Xp"], edit_fn(C["rank"][:10], base=C["hn_mean"]))
             gaps.append(C["gap"])
             removed.append(float(C["m_p"] - m_of(lp, C["d"]).mean()))
             max_au.append(float(C["auroc"].max()))
         rows.append({"step": step, "gap": gaps, "removed_top10": removed, "max_auroc": max_au})
+        save("ckpt", sorted(rows, key=lambda r: r["step"]))
         print(f"  step {step:5d}: mean gap {np.mean(gaps):.2f} | removed by top-10 {np.mean(removed):.2f} "
               f"| median max AUROC {np.median(max_au):.2f}")
-    return rows
 
 
 # ----------------------------------------------------------------------------- plots
@@ -580,7 +591,10 @@ def main():
     rp = np.sort(rng.integers(L - 1, len(val) - 1, size=N_RAND))
     Xr, yr = windows_at(val, rp)
     rand = {"X": Xr, "y": yr}
-    save("contexts", [{k: v for k, v in c.items() if k not in ("lc", "ll")} for c in contexts])
+    ctx_json = to_json([{k: v for k, v in c.items() if k not in ("lc", "ll")} for c in contexts])
+    if R.get("contexts") != ctx_json:  # different contexts -> earlier partial results don't apply
+        R.pop("main", None), R.pop("ckpt", None)
+    save("contexts", ctx_json)
     for c in contexts:
         print(f"  {c['text']!r:28s} {c['order']}-gram  count {c['count']:5d}  KL {c['ngram_kl']:.2f}  "
               f"-> {c['top_next'][0][0]!r} (suffix -> {c['suffix_top_next'][0][0]!r})")
@@ -589,15 +603,18 @@ def main():
     if "main" in stages:
         z_means = mean_acts(model, val_windows(16, seed=1), [z_name(0)])
         lp_rand, A_rand = forward_last(model, rand["X"], acts=True)
-        res = []
+        res = list(R.get("main", []))  # resume: contexts already analysed are kept
         for i, (c, S) in enumerate(zip(contexts, sets)):
-            r = analyze_context(model, c, S, rand, A_rand, lp_rand, z_means, np.random.default_rng(100 + i), tok)
+            if i < len(res):
+                continue
+            r = to_json(analyze_context(model, c, S, rand, A_rand, lp_rand, z_means, np.random.default_rng(100 + i), tok))
             b = r["by_k"]
-            print(f"  {c['text']!r:28s} gap {r['gap']:.2f} | necessity k=1/10/30 {b[1]['necessity']:.2f} "
-                  f"{b[10]['necessity']:.2f} {b[30]['necessity']:.2f} (random k=10 {np.mean(b[10]['necessity_random']):.2f})"
-                  f" | sufficiency k=10 {b[10]['sufficiency']:.2f} | top {r['top10'][:3]}")
+            print(f"  {c['text']!r:28s} gap {r['gap']:.2f} | necessity k=1/10/30 {b['1']['necessity']:.2f} "
+                  f"{b['10']['necessity']:.2f} {b['30']['necessity']:.2f} (random k=10 "
+                  f"{np.mean(b['10']['necessity_random']):.2f}) | sufficiency k=10 {b['10']['sufficiency']:.2f} "
+                  f"| top {r['top10'][:3]}", flush=True)
             res.append(r)
-        save("main", res)
+            save("main", res)
         counts = {}
         for c, r in zip(contexts, res):
             for n in r["top10"]:
@@ -607,7 +624,7 @@ def main():
         save("max_act", max_activating(model, rand, best, tok))
     if "ckpt" in stages:
         print("Checkpoints...")
-        save("ckpt", stage_ckpt(contexts, sets))
+        stage_ckpt(contexts, sets, list(R.get("ckpt", [])), save)
 
     if "main" in R:
         plot_concentration(R["main"], OUT / "concentration.png")
