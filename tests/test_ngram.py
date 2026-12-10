@@ -1,4 +1,4 @@
-"""Check the vectorised n-gram code against a slow, obviously-correct reference."""
+"""Check the vectorised n-gram code against a slow plain-Python version."""
 from collections import Counter, defaultdict
 
 import numpy as np

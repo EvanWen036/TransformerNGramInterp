@@ -1,14 +1,13 @@
-"""First-pass comparison of transformer vs. n-gram next-token distributions on val.
+"""Quick single-checkpoint comparison of transformer vs. n-gram next-token distributions on val.
 
-    uv run python -m ngramtf.compare --ckpt checkpoints/l2_d256/best.pt
+    uv run python -m ngramtf.compare --ckpt checkpoints/l2_d256/final.pt
 
 For each n-gram order n, on the *same* target positions:
   * cross-entropy of each model
   * KL(transformer || n-gram)   (how much of the transformer's distribution n-grams miss)
   * top-1 agreement             (fraction of positions where argmaxes match)
 
-Per-position arrays are saved to results/compare_<run>.npz for later analysis
-(e.g. finding the tokens where the transformer behaves most / least like an n-gram).
+Per-position arrays are saved to results/compare_<run>.npz. See analyze.py for the full analysis.
 """
 from __future__ import annotations
 

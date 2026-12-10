@@ -79,7 +79,7 @@ def to_json(x):
     return x
 
 
-# ----------------------------------------------------------------------------- position features
+# position features
 
 
 def position_features(windows, unigram):
@@ -147,7 +147,7 @@ def adj_diff(values, a, b, strat, n_windows, n_boot=1000, seed=0):
     return stat(np.arange(n_windows)), float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))
 
 
-# ----------------------------------------------------------------------------- model runs
+# model runs
 
 
 def in_context(x):
@@ -204,7 +204,7 @@ def ngram_position_stats(windows, ng, batch=8):
     return out
 
 
-# ----------------------------------------------------------------------------- 4.1 correlational
+# 4.1 correlational
 
 
 def stage_corr(f, base, ngs, freq_edges, tok, windows):
@@ -247,7 +247,7 @@ def stage_corr(f, base, ngs, freq_edges, tok, windows):
                              "kl_4": bootstrap_ci(base["kl"][4], W, m)})
     R["by_dist_novel"] = {"delta": bootstrap_ci(delta, W, M["novel"]), "kl_4": bootstrap_ci(base["kl"][4], W, M["novel"])}
 
-    # the README's least-n-gram-like contexts: does copying show up there?
+    # the least n-gram-like contexts from analyze.py: does copying show up there?
     R["by_last_token"] = {}
     X = windows[:, :-1][:, FIRST:].reshape(-1)
     for s in (" the", " a", " his", " her"):
@@ -273,7 +273,7 @@ def stage_corr(f, base, ngs, freq_edges, tok, windows):
     return R
 
 
-# ----------------------------------------------------------------------------- 4.2 head scores
+# 4.2 head scores
 
 
 def synthetic_tokens(eos_id, unigram, seed=0):
@@ -402,7 +402,7 @@ def stage_heads(model, sel_windows, f_sel, freq_edges, means, syn_x):
     return R
 
 
-# ----------------------------------------------------------------------------- 4.3 causal
+# 4.3 causal
 
 
 def effects(base, res, f, freq_edges):
@@ -471,7 +471,7 @@ def stage_ablate(model, windows, ng, f, freq_edges, means, heads_R, ngs, syn_x):
     return R
 
 
-# ----------------------------------------------------------------------------- 4.4 checkpoints
+# 4.4 checkpoints
 
 
 def stage_ckpt(windows, sel_windows, f, f_sel, ngs, freq_edges, syn_x, n_win=32):
@@ -497,7 +497,7 @@ def stage_ckpt(windows, sel_windows, f, f_sel, ngs, freq_edges, syn_x, n_win=32)
     return rows
 
 
-# ----------------------------------------------------------------------------- plots
+# plots
 
 
 def _finish(fig, out):
@@ -612,7 +612,7 @@ def plot_ckpt(rows, set_A, out):
     _finish(fig, out)
 
 
-# ----------------------------------------------------------------------------- report
+# report
 
 
 def ci(v, fmt="{:+.3f}"):
@@ -657,7 +657,7 @@ def write_report(R, out):
               "| positions | share of positions | share of total Δ |", "|---|---:|---:|"]
         for c, v in C["gap_share"].items():
             L.append(f"| {c} | {v['positions']:.1%} | {v['gap']:.1%} |")
-        L += ["", "**The README's least-n-gram-like contexts**, by position type (mean Δ / KL4):", "",
+        L += ["", "**Contexts that were least n-gram-like in the main analysis**, by position type (mean Δ / KL4):", "",
               "| last token | n | share seen | novel | repeat | induction |", "|---|---:|---:|---|---|---|"]
         for s, v in C["by_last_token"].items():
             cells = [f"{v[c]['delta']:+.2f} / {v[c]['kl_4']:.2f} (n={v[c]['n']})" if c in v else "" for c in CATS]
@@ -759,7 +759,7 @@ def spearman(a, b):
     return float(np.corrcoef(ra, rb)[0, 1])
 
 
-# ----------------------------------------------------------------------------- main
+# main
 
 
 def load_tables(windows):

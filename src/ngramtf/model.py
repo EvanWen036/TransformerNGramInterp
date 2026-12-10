@@ -1,6 +1,6 @@
 """Transformer definition, built directly as a TransformerLens HookedTransformer.
 
-Training the model *as* a HookedTransformer means the mech-interp phase needs no
+Training the model *as* a HookedTransformer means the interpretability experiments need no
 weight conversion: load a checkpoint and every activation is already hookable
 (`model.run_with_cache(...)`).
 """

@@ -31,7 +31,7 @@ SHORT = {"blocks.0.hook_attn_out": "attn 0", "blocks.0.hook_mlp_out": "MLP 0",
          "blocks.1.hook_attn_out": "attn 1", "blocks.1.hook_mlp_out": "MLP 1"}
 
 
-# ----------------------------------------------------------------------------- part A
+# part A
 
 
 @torch.no_grad()
@@ -81,7 +81,7 @@ def part_a(counts, lm2):
     return rows
 
 
-# ----------------------------------------------------------------------------- part B
+# part B
 
 
 def part_b(lms):
@@ -106,7 +106,7 @@ def part_b(lms):
     return rows, len(res["ce"])
 
 
-# ----------------------------------------------------------------------------- outputs
+# outputs
 
 
 def plot(rows_a, full_model_kl2, out):

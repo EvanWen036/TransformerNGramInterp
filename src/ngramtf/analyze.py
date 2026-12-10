@@ -10,7 +10,7 @@ Writes results/<run>/ :
     best_order.png            which order best explains the transformer, per position
     top_contexts.md           contexts where the transformer is most / least n-gram-like
     generations.md            stories from a shared prefix: transformer vs. 2/3/4-gram
-    positions_final.npz       per-position arrays for the final checkpoint (for your own analysis)
+    positions_final.npz       per-position arrays for the final checkpoint
 
 All metrics use the same val positions for every model: random length-n_ctx windows,
 scoring only positions where every n-gram order has a full context.
@@ -31,7 +31,7 @@ from .common import CKPT_DIR, DATA_DIR, EOS, RESULTS_DIR, get_device, load_token
 from .model import load_checkpoint, sample
 from .ngram import KneserNeyLM, NGramCounts, encode
 
-# categorical slots from the reference palette (validated, fixed order), keyed by n-gram order
+# plot color for each n-gram order
 ORDER_COLORS = {1: "#257de0", 2: "#f47230", 3: "#00b894", 4: "#f2a600", 5: "#ee7fac"}
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 PREFIXES = [
@@ -41,7 +41,7 @@ PREFIXES = [
 ]
 
 
-# ----------------------------------------------------------------------------- helpers
+# helpers
 
 
 def list_checkpoints(run_dir: Path) -> list[tuple[int, Path]]:
@@ -98,7 +98,7 @@ def draw_end_labels(ax, min_gap_frac=0.035):
         ax.text(x * 1.15, ty, text, va="center", fontsize=9, color=TEXT, clip_on=False)  # log x: 1.15 = nudge right
 
 
-# ----------------------------------------------------------------------------- main pass
+# main pass
 
 
 def run_pass(ckpts, lms, counts, val, n_ctx, n_windows, batch_windows, device, seed):
@@ -171,7 +171,7 @@ def run_pass(ckpts, lms, counts, val, n_ctx, n_windows, batch_windows, device, s
     return curve, {k: np.concatenate(v) for k, v in final.items()}
 
 
-# ----------------------------------------------------------------------------- outputs
+# outputs
 
 
 def plot_training_curve(curve, out: Path):

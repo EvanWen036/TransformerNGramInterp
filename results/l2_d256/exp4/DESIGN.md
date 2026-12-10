@@ -3,11 +3,11 @@
 Code: `src/ngramtf/exp4_in_context_copying.py`. Results: [REPORT.md](REPORT.md).
 This file was written **before** the evaluation-set results were computed. It fixes the
 hypotheses, the predictions, the selection rules and the test statistics in advance. The one
-exception is noted under "Deviations from the README plan".
+exception is noted under "Deviations from the original plan".
 
 ## Question
 
-The README's top-contexts analysis found that the least n-gram-like positions (` the`,
+The [top-contexts analysis](../top_contexts.md) found that the least n-gram-like positions (` the`,
 ` took the`, `. The`) are the ones where earlier story text decides the next word. Is that
 **in-context copying** (predicting a token because it already appeared in the context)? Is it done by
 **induction heads**? And how much of the transformer's advantage over the 4-gram does it account for?
@@ -29,7 +29,7 @@ Three **disjoint roles**, each with 64 windows:
 | role | windows | used for |
 |---|---|---|
 | **Evaluation** | `val_windows(64, seed=0)` (the same as exp1/exp2) | all reported correlational and causal results |
-| **Mean** | `val_windows(64, seed=1)` (README convention) | the mean activations that mean ablation substitutes |
+| **Mean** | `val_windows(64, seed=1)` (same as exp1/exp2) | the mean activations that mean ablation substitutes |
 | **Selection** | `val_windows(64, seed=2)` | head scoring and choosing head sets A and B, so the heads are not chosen on the positions they are tested on |
 
 Scored positions: t = 2…255 in each window (`FIRST = 2`, as in `analyze.py`), 16,256 per set. The
@@ -48,7 +48,7 @@ target is y = x[t+1]; the model sees x[0..t].
 
 - CE_tf = −log p_tf(y), and CE_k = −log p_k-gram(y) (interpolated KN, orders 2–4, the same tables as exp2).
 - **Δ = CE₄ − CE_tf** is the transformer's advantage over the 4-gram on the true token (positive means the transformer is better).
-- **KL₄ = KL(p_tf ‖ p_4gram)**, the project's shared yardstick.
+- **KL₄ = KL(p_tf ‖ p_4gram)**, the main measure in all the experiments.
 - **In-context mass** = Σ_{v ∈ x[0..t]} p(v), computed for the transformer and the 4-gram. It is target-agnostic: it measures how much a model favours tokens it has already seen, whatever the true answer. The difference (tf − 4-gram) isolates the boost that n-gram statistics don't explain.
 
 **Confounds and the adjustment.** Seen positions are not a random subset:
@@ -67,10 +67,10 @@ On the evaluation set, unablated model:
 1. Mean CE_tf, CE₄, Δ, KL₂/₃/₄ and in-context mass, for each position type.
 2. Raw and adjusted differences, (induction | repeat | seen) − novel, for Δ, KL₄ and the mass gap.
    Also the point-biserial correlation of the seen indicator with Δ and with KL₄. These are the
-   correlations the README asks for.
+   correlations from our original plan.
 3. Share of the total Σ Δ that falls on each position type, compared with that type's share of positions.
 4. Δ and KL₄ binned by distance to the target's most recent earlier occurrence (1, 2–3, 4–7, … 128–255 tokens).
-5. Δ by type within frequency quintiles (plot), and for the README's example contexts (` the`, ` a`, …).
+5. Δ by type within frequency quintiles (plot), and for example contexts (` the`, ` a`, …).
 
 ## 4.2 Head scoring and selection (selection set only)
 
@@ -78,7 +78,7 @@ Scores for all 16 heads:
 
 | score | how |
 |---|---|
-| **Synthetic induction** (README's "standard TransformerLens test") | 64 sequences of BOS + R + R, where R is 50 tokens drawn uniformly from the 2,000 most frequent val tokens (not the whole vocab, because rare BPE junk tokens are barely trained). Score = mean attention from the second copy to the position right after the token's first occurrence. We also report attention to the first occurrence itself (duplicate) and to t−1, and the model's loss on copy 1 vs. copy 2. |
+| **Synthetic induction** (the standard TransformerLens test) | 64 sequences of BOS + R + R, where R is 50 tokens drawn uniformly from the 2,000 most frequent val tokens (not the whole vocab, because rare BPE junk tokens are barely trained). Score = mean attention from the second copy to the position right after the token's first occurrence. We also report attention to the first occurrence itself (duplicate) and to t−1, and the model's loss on copy 1 vs. copy 2. |
 | **Natural induction ×uniform** | On real text, for queries t where x[t] occurred before: attention mass on keys j with x[j−1] = x[t], divided by the mass uniform attention over x[0..t] would give them. |
 | **Natural duplicate ×uniform** | The same, for keys j < t with x[j] = x[t]. |
 | **OV copying** | Re(Σλ)/Σ\|λ\| over the eigenvalues of W_E W_OV W_U (1 means the head copies the token it attends to). Weights only; LayerNorm ignored. |
@@ -96,7 +96,7 @@ Scores for all 16 heads:
 
 ## 4.3 Causal (evaluation set)
 
-Mean ablation of `blocks.{l}.attn.hook_z` for the chosen heads (README convention), using means from the mean set.
+Mean ablation of `blocks.{l}.attn.hook_z` for the chosen heads (same as exp2), using means from the mean set.
 
 - **Every single head**, **set A**, **set B**, and **all layer-1 heads** (reference).
 - For each, the change in CE, KL₄, KL₂ and in-context mass, by position type, plus the adjusted DiD
@@ -105,7 +105,7 @@ Mean ablation of `blocks.{l}.attn.hook_z` for the chosen heads (README conventio
   its rank among the controls. **Secondary:** the adjusted DiD of ΔKL₄. H3 predicts it is *negative*:
   the model becomes more 4-gram-like where copying would have helped.
 - **Controls:** every group of the same size drawn from the same layer(s), excluding all heads in A ∪ B.
-  We use all combinations if there are ≤ 25, otherwise 25 random ones (the README's "equal number of
+  We use all combinations if there are ≤ 25, otherwise 25 random ones (our original plan's "equal number of
   non-induction heads", made layer-matched to be stricter). We report the share of controls with a
   smaller DiD.
 - **Robustness:** resample ablation of the same sets (each window gets the heads' output from another window).
@@ -115,7 +115,7 @@ Mean ablation of `blocks.{l}.attn.hook_z` for the chosen heads (README conventio
   ablation removes whatever else the heads do too, so this is an upper bound on "copying via these
   heads" for novel positions and a rough estimate elsewhere.
 - **Replication:** the Spearman correlation between selection-set and evaluation-set single-head DiDs
-  across the 16 heads, and between natural induction ratio and evaluation DiD (the README's
+  across the 16 heads, and between natural induction ratio and evaluation DiD (the
   correlation of head score with effect).
 
 ## 4.4 Over training
@@ -125,7 +125,7 @@ loss, and Δ by position type on the first 32 evaluation windows (the n-gram is 
 transformer changes). Question: does the seen-vs-novel advantage grow when induction-like
 attention forms, and does that line up with KL to the 4-gram still falling at step 5000?
 
-## Deviations from the README plan, and why
+## Deviations from the original plan, and why
 
 1. **Head selection uses natural-text induction attention, not the synthetic test.** A pilot on the
    final checkpoint, run before this design was written, found that no head scores above 0.05 on

@@ -48,7 +48,7 @@ def _merge(ka: np.ndarray, ca: np.ndarray, kb: np.ndarray, cb: np.ndarray):
     return keys, counts.astype(np.int64)
 
 
-# --------------------------------------------------------------------------- counts
+# counts
 
 
 class NGramCounts:
@@ -124,7 +124,7 @@ class NGramCounts:
         return keys[lo:hi] % V, self.counts[k - 1][lo:hi]
 
 
-# --------------------------------------------------------------------------- Kneser-Ney
+# Kneser-Ney
 
 
 class _Level:

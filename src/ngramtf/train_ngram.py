@@ -1,6 +1,6 @@
 """Count n-grams on the training set and report validation perplexity per order.
 
-    uv run python -m ngramtf.train_ngram --max_order 5
+    uv run python -m ngramtf.train_ngram --max_order 4
     uv run python -m ngramtf.train_ngram --max_order 4 --max_train_tokens 50_000_000
 
 Saves raw counts for orders 1..max_order to data/ngram_counts.npz. A KN model of

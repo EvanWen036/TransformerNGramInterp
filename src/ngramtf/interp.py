@@ -1,12 +1,12 @@
-"""Shared stuff for the phase 2 (mech interp) experiments.
+"""Shared helpers for the interpretability experiments (exp1 to exp4).
 
-The yardstick everywhere is KL(transformer || k-gram) on the same val positions.
+Everything is measured with KL(transformer || k-gram) on the same val positions.
 Typical use:
 
     model = load_model()
     lms = load_ngrams()
     windows = val_windows()
-    ng_logp = ngram_logprobs(lms, windows)        # slow-ish, do it once
+    ng_logp = ngram_logprobs(lms, windows)        # slow, do it once
     means = mean_acts(model, val_windows(seed=1), ["blocks.0.hook_attn_out"])
     res = kl_to_ngram(model, windows, ng_logp, hooks=ablate(means, ["blocks.0.hook_attn_out"]))
     res["kl"][2].mean()

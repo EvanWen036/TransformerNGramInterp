@@ -79,7 +79,7 @@ def to_json(x):
     return x
 
 
-# ----------------------------------------------------------------------------- contexts and position sets
+# contexts and position sets
 
 
 def candidate_contexts(val, tok, eos):
@@ -147,7 +147,7 @@ def build_sets(val, ctx, rng):
     return {"Xp": Xp, "yp": yp, "Xh": Xh, "yh": yh}
 
 
-# ----------------------------------------------------------------------------- model helpers
+# model helpers
 
 
 def last_logits(model, x, hooks=()):
@@ -242,7 +242,7 @@ def freeze(model):
     return model
 
 
-# ----------------------------------------------------------------------------- per-context analysis
+# per-context analysis
 
 
 def core(model, c, S):
@@ -361,7 +361,7 @@ def max_activating(model, rand, neurons, tok, n_top=5):
     return out
 
 
-# ----------------------------------------------------------------------------- checkpoints
+# checkpoints
 
 
 def stage_ckpt(contexts, sets, rows, save):
@@ -385,7 +385,7 @@ def stage_ckpt(contexts, sets, rows, save):
               f"| median max AUROC {np.median(max_au):.2f}")
 
 
-# ----------------------------------------------------------------------------- plots
+# plots
 
 
 def plot_concentration(res, out):
@@ -460,7 +460,7 @@ def plot_ckpt(rows, out):
     plt.close(fig)
 
 
-# ----------------------------------------------------------------------------- report
+# report
 
 
 def write_report(R, out):
@@ -559,7 +559,7 @@ def write_report(R, out):
     out.write_text("\n".join(L_), encoding="utf-8")
 
 
-# ----------------------------------------------------------------------------- main
+# main
 
 
 def main():

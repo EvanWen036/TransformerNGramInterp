@@ -65,7 +65,7 @@ def to_json(x):
     return x
 
 
-# ----------------------------------------------------------------------------- 2.1 attention
+# 2.1 attention
 
 
 @torch.no_grad()
@@ -104,7 +104,7 @@ def ctx_score(attn):
     return np.asarray(attn["renorm"])[:, :, 1:].max(-1)
 
 
-# ----------------------------------------------------------------------------- 2.2 composition
+# 2.2 composition
 
 
 @torch.no_grad()
@@ -123,7 +123,7 @@ def composition(model, n_random=200, seed=0):
     return {"scores": comp, "random_mean": float(np.mean(rs)), "random_p95": float(np.percentile(rs, 95))}
 
 
-# ----------------------------------------------------------------------------- 2.3 / 2.4 ablation
+# 2.3 / 2.4 ablation
 
 
 def effect(base, res, n_windows, mask=None):
@@ -205,7 +205,7 @@ def stage_split(model, windows, ng, info, means, ctx_heads):
     return R
 
 
-# ----------------------------------------------------------------------------- 2.5 / 2.6 patching
+# 2.5 / 2.6 patching
 
 
 def mine_pairs(windows, eos_id, V, n_cand=N_CAND, seed=0):
@@ -414,7 +414,7 @@ def stage_path(model, tasks, patch_res, top=3):
     return R
 
 
-# ----------------------------------------------------------------------------- 2.7 checkpoints
+# 2.7 checkpoints
 
 
 def stage_ckpt(windows, ng, eos_id, ctx_heads, n_win=32):
@@ -436,7 +436,7 @@ def stage_ckpt(windows, ng, eos_id, ctx_heads, n_win=32):
     return rows
 
 
-# ----------------------------------------------------------------------------- plots
+# plots
 
 
 def plot_attention(attn, out):
@@ -550,7 +550,7 @@ def plot_ckpt(rows, ctx_heads, out):
     plt.close(fig)
 
 
-# ----------------------------------------------------------------------------- report
+# report
 
 
 def ci(v, fmt="{:+.3f}"):
@@ -676,7 +676,7 @@ def write_report(R, out):
     out.write_text("\n".join(L), encoding="utf-8")
 
 
-# ----------------------------------------------------------------------------- main
+# main
 
 
 def main():

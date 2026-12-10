@@ -12,3 +12,6 @@ data/*
 !data/meta.json
 # best.pt is ~identical to final.pt with a cosine schedule; skip the duplicate
 checkpoints/**/best.pt
+
+# Office lock files
+~$*

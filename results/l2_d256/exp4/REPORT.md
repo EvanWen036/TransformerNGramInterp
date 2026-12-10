@@ -40,7 +40,7 @@ Point-biserial r(seen, Δ) = 0.125; r(seen, KL4) = -0.081.
 | repeat | 34.3% | 40.0% |
 | induction | 17.9% | 37.8% |
 
-**The README's least-n-gram-like contexts**, by position type (mean Δ / KL4):
+**Contexts that were least n-gram-like in the main analysis**, by position type (mean Δ / KL4):
 
 | last token | n | share seen | novel | repeat | induction |
 |---|---:|---:|---|---|---|
